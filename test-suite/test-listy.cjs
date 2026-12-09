@@ -25,7 +25,7 @@ execFileSync(
   { cwd: repoRoot, stdio: 'pipe' }
 );
 const { TimerEntityService } = require(path.join(outDir, 'services', 'Timer.js'));
-const { CountdownService } = require(path.join(outDir, 'services', 'CountdownService.js'));
+const { CountdownService, primaryDisplayUnit } = require(path.join(outDir, 'services', 'CountdownService.js'));
 const { ConfigValidator } = require(path.join(outDir, 'utils', 'ConfigValidator.js'));
 const { DateParser } = require(path.join(outDir, 'utils', 'DateParser.js'));
 const {
@@ -478,6 +478,86 @@ function hassWith(states) {
       hassWith({ 'light.kitchen': { state: 'on', attributes: {} } })).length === 0);
 }
 
+// ── Timer lists (timer_list.*, voice satellites on HA 2026.12+) ─────────────
+
+{
+  // Message shapes as a Voice PE's list sends them over timer_list/item/subscribe.
+  const LIST = 'timer_list.kitchen_speaker_timers';
+  const subscriptions = [];
+  const connection = {
+    subscribeMessage(callback, message) {
+      subscriptions.push({ callback, message });
+      return Promise.resolve(() => {});
+    },
+  };
+  const hass = {
+    states: { [LIST]: { state: '0', attributes: { friendly_name: 'Kitchen Speaker Timers' } } },
+    entities: { [LIST]: { device_id: 'dev1' } },
+    devices: { dev1: { name: 'Kitchen Speaker' } },
+    connection,
+  };
+  const iso = (offsetSec) => new Date(Date.now() + offsetSec * 1000).toISOString();
+  const listTimer = (id, name, status, extra) => ({
+    timer_id: id, name, status, created_duration: 300, total_duration: 300,
+    created_at: iso(-60), finishes_at: null, paused_remaining: null, ended_at: null, remaining: 0, ...extra,
+  });
+
+  const watched = [];
+  const idle = TimerEntityService.discoverVoiceSatelliteTimers(hass, (id) => watched.push(id));
+  check('Timer list: an idle list yields no rows but is watched and subscribed',
+    idle.length === 0 && watched.includes(LIST) && subscriptions.length === 1
+      && subscriptions[0].message.type === 'timer_list/item/subscribe'
+      && subscriptions[0].message.entity_id === LIST);
+
+  TimerEntityService.discoverVoiceSatelliteTimers(hass);
+  check('Timer list: one subscription per list, not one per pass', subscriptions.length === 1);
+
+  const send = subscriptions[0].callback;
+  send({ type: 'timers', timers: [
+    listTimer('t1', 'pizza', 'active', { finishes_at: iso(120) }),
+    listTimer('t2', null, 'paused', { paused_remaining: 45.4 }),
+    listTimer('t3', 'old', 'finished', { ended_at: iso(-30) }),
+    listTimer('t4', 'gone', 'cancelled', { ended_at: iso(-30) }),
+  ] });
+
+  let timers = TimerEntityService.listTimers(LIST, hass);
+  const pizza = timers.find((t) => t.timerId === 't1');
+  const paused = timers.find((t) => t.timerId === 't2');
+  check('Timer list: only running and paused timers become rows', timers.length === 2, `got ${timers.length}`);
+  check('Timer list: remaining counts from finishes_at', pizza && Math.abs(pizza.remaining - 120) <= 1, `${pizza?.remaining}s`);
+  check('Timer list: progress uses total_duration', pizza && Math.round(pizza.progress) === 60, `${pizza?.progress}%`);
+  check('Timer list: rows are voice rows named after the device',
+    pizza && pizza.isVoiceSatelliteTimer && pizza.deviceName === 'Kitchen Speaker' && pizza.userDefinedLabel === 'pizza');
+  check('Timer list: a paused timer freezes at paused_remaining',
+    paused && paused.isPaused && !paused.isActive && paused.remaining === 46 && paused.finishesAt === null);
+  check('Timer list: an unnamed timer keeps no label', paused && paused.userDefinedLabel === undefined);
+  check('Timer list: a list holding a timer is discovered',
+    TimerEntityService.discoverVoiceSatelliteTimers(hass).includes(LIST));
+
+  // Adding time changes neither the entity state nor its count: only the
+  // change message tells the card.
+  send({ type: 'change', event_type: 'time_changed', delta: 60,
+    timer: listTimer('t1', 'pizza', 'active', { finishes_at: iso(180), total_duration: 360 }) });
+  timers = TimerEntityService.listTimers(LIST, hass);
+  check('Timer list: added time moves the finish',
+    Math.abs(timers.find((t) => t.timerId === 't1').remaining - 180) <= 1);
+
+  send({ type: 'change', event_type: 'cancelled',
+    timer: listTimer('t2', null, 'cancelled', { ended_at: iso(0) }) });
+  send({ type: 'change', event_type: 'removed', timer: listTimer('t1', 'pizza', 'active') });
+  check('Timer list: cancelled and removed timers leave the rows',
+    TimerEntityService.listTimers(LIST, hass).length === 0);
+
+  check('Timer list: the single-timer view reads a list too',
+    TimerEntityService.isTimerEntity(LIST) && TimerEntityService.getTimerData(LIST, hass) === null);
+
+  hass.states = { [LIST]: { state: 'unavailable', attributes: {} } };
+  TimerEntityService.listTimers(LIST, hass);
+  hass.states = { [LIST]: { state: '0', attributes: {} } };
+  TimerEntityService.listTimers(LIST, hass);
+  check('Timer list: a list back from unavailable subscribes afresh', subscriptions.length === 2);
+}
+
 // ── Home Assistant timer helpers ────────────────────────────────────────────
 
 {
@@ -666,6 +746,21 @@ function hassWith(states) {
   check('Name toggle: off, a Google timer',
     sub({ isGoogleTimer: true, isActive: true, isPaused: false, remaining: 60, duration: 60, progress: 0,
       finishesAt: null, userDefinedLabel: 'Eggs' }, false) === 'timer.remaining');
+}
+
+// ── Eventy rows: the one big number ─────────────────────────────────────────
+
+{
+  const zero = { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
+  const pick = (parts, config = {}) => primaryDisplayUnit({ ...zero, ...parts }, config);
+  const timer = pick({ minutes: 4, seconds: 32, total: 272000 });
+  check('Big number: a 4m 32s timer reads 4 minutes', timer.value === 4 && timer.unit === 'minute', JSON.stringify(timer));
+  const event = pick({ months: 2, days: 3, total: 1 });
+  check('Big number: the largest unit wins', event.value === 2 && event.unit === 'month', JSON.stringify(event));
+  const noMonths = pick({ months: 2, days: 3, total: 1 }, { show_months: false });
+  check('Big number: a hidden unit is skipped', noMonths.value === 3 && noMonths.unit === 'day', JSON.stringify(noMonths));
+  const done = pick({});
+  check('Big number: nothing left reads 0 seconds', done.value === 0 && done.unit === 'second', JSON.stringify(done));
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────

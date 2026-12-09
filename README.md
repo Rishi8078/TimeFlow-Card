@@ -53,7 +53,7 @@ If `timer_entity` or smart-timer auto-discovery is used, timer data takes priori
 | `timer_entity` | string | `null` | Home Assistant `timer`, `sensor`, or `input_datetime` entity. Overrides date-based display logic. |
 | `auto_discover_alexa` | boolean | `false` | Automatically discover Alexa timer entities from the Alexa Media Player integration. |
 | `auto_discover_google` | boolean | `false` | Automatically discover Google Home timer entities from the HA Google Home integration. |
-| `auto_discover_voice_satellite` | boolean | `false` | Automatically discover timers held by Voice Satellite `assist_satellite` entities. |
+| `auto_discover_voice_satellite` | boolean | `false` | Automatically discover timers held by Voice Satellite `assist_satellite` entities, and timers on Home Assistant `timer_list` entities such as Voice PE and other ESPHome satellites (Home Assistant 2026.12 or newer). |
 | `auto_discover_timers` | boolean | `false` | Automatically discover Home Assistant's own native `timer.*` entities. |
 | `timer_entities` | list | `[]` | Native timers to discover. Empty or unset discovers every `timer.*` entity. |
 | `hide_when_inactive` | boolean | `false` | Remove the card from the view while there is nothing to count: before the start date, and once the target or goal date has passed. |
@@ -85,6 +85,7 @@ If `timer_entity` or smart-timer auto-discovery is used, timer data takes priori
 | `aspect_ratio` | string | `null` | Aspect ratio for responsive sizing, for example `"1/1"` or `"16/9"`. |
 | `expired_text` | string | localized | Text shown when a countdown completes. Supports templates. |
 | `expired_animation` | boolean | `true` | Enables the celebration animation when a countdown expires. |
+| `snow` | boolean | `false` | Falling snow, with spinning snowflakes, that piles up along the bottom of the card and slowly melts. Never blocks a tap, pauses when the card is off screen, and stands still with reduced motion. |
 | `tap_action` | object | auto | Tap action for the card. Timer entities default to `more-info` when no tap action is set. |
 | `hold_action` | object | `null` | Hold action for the card. |
 | `double_tap_action` | object | `null` | Double-tap action for the card. |
@@ -124,6 +125,52 @@ countdowns:
 | `show_count` | boolean | `true` | Row-count badge in the header. |
 | `expired_row_animation` | string | `none` | What a finished row does to get noticed: `swing` or `pulse` (icon only), `shake` or `hop` (whole row). Honours the system's reduced-motion setting. |
 | `timer_entities` | list | `[]` | Native timers to discover. Empty or unset discovers every `timer.*` entity. |
+| `countdown_style` | string | `default` | How each row is drawn: `default`, `pill` or `eventy`. See [Countdown styles](#countdown-styles). |
+| `timer_controls` | boolean | `false` | Tap a `timer_list` timer row for +5 min, -5 min, Pause / Resume and Cancel. See [Timer controls](#timer-controls). |
+
+#### Countdown styles
+
+`countdown_style` (**Countdown Style** in the visual editor) sets how every row
+in the list is drawn. Every style keeps the same row height, icon and text
+sizes, so switching between them never changes the size of the card.
+
+| `countdown_style` | Each row shows |
+| :-- | :-- |
+| `default` | Icon, title and status, and a progress ring on the right |
+| `pill` | The time left in a pill (`04:12`), with the timer's name and device on the left. Pinned date countdowns keep their ring. |
+| `eventy` | The big number and unit of the eventy style on the right (`14 MINS`, `95 DAYS`) |
+
+```yaml
+type: custom:timeflow-card
+style: listy
+title: Timers
+auto_discover_voice_satellite: true
+countdown_style: eventy
+```
+
+#### Timer controls
+
+With `timer_controls: true` (**Timer Controls** in the editor), tapping a timer
+row opens **+5 min**, **-5 min**, **Pause / Resume** and **Cancel** underneath
+it; tap the row again to close them. The controls work with every countdown
+style.
+
+```yaml
+type: custom:timeflow-card
+style: listy
+title: Timers
+auto_discover_voice_satellite: true
+countdown_style: pill
+timer_controls: true
+```
+
+- Controls only work on timers from Home Assistant's `timer_list` entities
+  (Home Assistant 2026.12 or newer), such as Voice PE and other ESPHome
+  satellites. Alexa, Google Home, Voice Satellite, `timer.*` and pinned rows
+  have no controls and keep the card's normal tap action.
+- Each button only appears if the device supports it.
+- **-5 min** is turned off with five minutes or less left, so it never ends a
+  timer by accident.
 
 #### Dynamic countdowns
 

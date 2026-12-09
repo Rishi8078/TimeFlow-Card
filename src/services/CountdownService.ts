@@ -16,6 +16,65 @@ import {
   getUnitLabel
 } from '../utils/TimeUtils';
 
+/** A countdown broken into units, as CountdownService.timeRemaining holds it. */
+export type TimeBreakdown = Pick<CountdownState, 'years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds' | 'total'>;
+
+export type PrimaryUnit = 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second';
+
+/**
+ * The one unit a countdown is best told in - "12 days", "4 minutes" - as the
+ * eventy style shows it. The largest non-zero unit the config shows wins.
+ */
+export function primaryDisplayUnit(breakdown: TimeBreakdown, config: CardConfig): { value: number; unit: PrimaryUnit } {
+  const { years, months, weeks, days, hours, minutes, seconds, total } = breakdown;
+  const { show_years, show_months, show_weeks, show_days, show_hours, show_minutes, show_seconds } = config;
+
+  if (show_years !== false && years > 0) {
+    return { value: years, unit: 'year' };
+  }
+  if (show_months !== false && months > 0) {
+    return { value: months, unit: 'month' };
+  }
+  if (show_weeks !== false && weeks > 0) {
+    return { value: weeks, unit: 'week' };
+  }
+  if (show_days !== false && days > 0) {
+    return { value: days, unit: 'day' };
+  }
+  if (show_hours !== false && hours > 0) {
+    return { value: hours, unit: 'hour' };
+  }
+  if (show_minutes !== false && minutes > 0) {
+    return { value: minutes, unit: 'minute' };
+  }
+  if (show_seconds !== false && seconds > 0) {
+    return { value: seconds, unit: 'second' };
+  }
+
+  const totalMs = total || 0;
+
+  if (totalMs <= 0) {
+    return { value: 0, unit: show_seconds !== false ? 'second' : 'day' };
+  }
+
+  const fallback = parseMillisecondsToUnits(totalMs);
+
+  if (fallback.days > 0) {
+    return { value: fallback.days, unit: 'day' };
+  }
+  if (fallback.hours > 0) {
+    return { value: fallback.hours, unit: 'hour' };
+  }
+  if (fallback.minutes > 0) {
+    return { value: fallback.minutes, unit: 'minute' };
+  }
+  if (fallback.seconds > 0) {
+    return { value: fallback.seconds, unit: 'second' };
+  }
+
+  return { value: 0, unit: 'second' };
+}
+
 /** Rows the 'listy' style draws when max_timers is not set. */
 const DEFAULT_MAX_TIMERS = 5;
 
@@ -626,54 +685,8 @@ export class CountdownService {
     return this.expired ? 100 : progress;
   }
 
-  getPrimaryDisplayUnit(config: CardConfig): { value: number; unit: 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second' } {
-    const { years, months, weeks, days, hours, minutes, seconds, total } = this.timeRemaining || this._buildZeroState();
-    const { show_years, show_months, show_weeks, show_days, show_hours, show_minutes, show_seconds } = config;
-
-    if (show_years !== false && years > 0) {
-      return { value: years, unit: 'year' };
-    }
-    if (show_months !== false && months > 0) {
-      return { value: months, unit: 'month' };
-    }
-    if (show_weeks !== false && weeks > 0) {
-      return { value: weeks, unit: 'week' };
-    }
-    if (show_days !== false && days > 0) {
-      return { value: days, unit: 'day' };
-    }
-    if (show_hours !== false && hours > 0) {
-      return { value: hours, unit: 'hour' };
-    }
-    if (show_minutes !== false && minutes > 0) {
-      return { value: minutes, unit: 'minute' };
-    }
-    if (show_seconds !== false && seconds > 0) {
-      return { value: seconds, unit: 'second' };
-    }
-
-    const totalMs = total || 0;
-
-    if (totalMs <= 0) {
-      return { value: 0, unit: show_seconds !== false ? 'second' : 'day' };
-    }
-
-    const fallback = parseMillisecondsToUnits(totalMs);
-
-    if (fallback.days > 0) {
-      return { value: fallback.days, unit: 'day' };
-    }
-    if (fallback.hours > 0) {
-      return { value: fallback.hours, unit: 'hour' };
-    }
-    if (fallback.minutes > 0) {
-      return { value: fallback.minutes, unit: 'minute' };
-    }
-    if (fallback.seconds > 0) {
-      return { value: fallback.seconds, unit: 'second' };
-    }
-
-    return { value: 0, unit: 'second' };
+  getPrimaryDisplayUnit(config: CardConfig): { value: number; unit: PrimaryUnit } {
+    return primaryDisplayUnit(this.timeRemaining || this._buildZeroState(), config);
   }
 
   /**

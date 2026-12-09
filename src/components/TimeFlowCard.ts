@@ -6,14 +6,16 @@ import { TimerEntityService, TimerData } from '../services/Timer';
 import { DateParser } from '../utils/DateParser';
 import { ConfigValidator, ValidationResult, ValidationError } from '../utils/ConfigValidator';
 import { TemplateService } from '../services/TemplateService';
-import { CountdownService } from '../services/CountdownService';
+import { TimerListService, TIMER_LIST_FEATURE } from '../services/TimerList';
+import { CountdownService, primaryDisplayUnit } from '../services/CountdownService';
 import { StyleManager } from '../utils/StyleManager';
 import { setupLocalize, LocalizeFunction } from '../utils/localize';
-import { HomeAssistant, CountdownState, CardConfig, ActionHandlerEvent, ListRow, ListRowKind, ListEntryConfig } from '../types/index';
+import { HomeAssistant, CountdownState, CardConfig, ActionHandlerEvent, ListRow, ListRowKind, ListRowControls, ListEntryConfig } from '../types/index';
 import { createActionHandler, createHandleAction } from '../utils/action-handler';
-import { getLocalizedEventyLabel } from '../utils/TimeUtils';
+import { getLocalizedEventyLabel, parseSecondsToUnits } from '../utils/TimeUtils';
 import '../utils/ErrorDisplay';
 import { CountdownScheduler, WakePlan, IDLE_WAKE_CAP_MS } from '../utils/CountdownScheduler';
+import { Snowfall } from '../utils/Snowfall';
 import { combineCountdownEntries, countdownEntriesEqual, parseCountdownTemplate } from '../utils/CountdownTemplate';
 
 // Minimal-square defaults. The style is designed around a thick ring with a
@@ -44,6 +46,12 @@ const GRID_DOT_MAX = 200;
 const GRID_ROW_MAX = 50;
 const GRID_DOT_SIZE_DEFAULT = 10;
 const GRID_DOT_SIZE_MIN = 4;
+
+// How a listy row is drawn: the ring (default), the time pill, or the eventy body.
+type ListyLook = 'ring' | 'pill' | 'eventy';
+
+// How far +/- moves a timer from a timer_controls row.
+const LISTY_CONTROL_STEP_SECONDS = 300;
 
 // Listy progress ring: 2 * pi * r for the r=16 circle drawn in _renderListyRing.
 const LISTY_RING_CIRCUMFERENCE = 100.53;
@@ -109,12 +117,16 @@ export class TimeFlowCard extends LitElement {
   // hide_when_inactive can keep the card reachable in the editor.
   @property({ type: Boolean }) public editMode = false;
   @state() private _hidden: boolean = false;
+  // The row whose controls are open in a timer_controls list, by row key.
+  @state() private _expandedRowKey: string | null = null;
   @state() private _validationResult: ValidationResult | null = null;
   @state() private _initialized: boolean = false; // Track initialization
   @state() private _localize: LocalizeFunction | null = null; // Localization function
 
   // Guards requestRecompute() so a burst of template results collapses into one pass.
   private _recomputePending: boolean = false;
+  // Timer list changes arrive over the websocket, not as a hass change.
+  private _onTimerListChange = (): void => this.requestRecompute();
 
   // Entities whose state this card's output depends on, rebuilt each pass, plus
   // an escape hatch for when that set cannot be known (a domain-wide or
@@ -143,6 +155,17 @@ export class TimeFlowCard extends LitElement {
     return css`
       :host([hidden]) {
         display: none;
+      }
+
+      /* snow: true. Drawn over the card, never in the way of a tap. */
+      .timeflow-snow {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 1;
       }
       :host {
         display: block;
@@ -837,6 +860,155 @@ export class TimeFlowCard extends LitElement {
         opacity: 0.45;
       }
 
+      /* ── Listy head rows: the pill look, and timer controls ────────
+         The row becomes a column: chip, text and the ring or time pill on
+         top, and for a timer the card can act on, tapping the row opens the
+         buttons underneath. Colours come from the same row tokens as above,
+         so it follows the theme the same way. */
+      .listy-row.has-head {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .listy-row.is-pill {
+        padding-right: 14px;
+      }
+
+      /* The pill is shorter than the 42px ring that sets a default row's
+         height; holding the head to the ring's height keeps every row in a
+         list, pinned ring rows included, at the same height. */
+      .listy-row.is-pill .listy-row-head {
+        min-height: 42px;
+      }
+
+      .listy-row-head {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        border-radius: inherit;
+        outline: none;
+      }
+
+      .listy-row-head[role='button'] {
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .listy-row-head:focus-visible {
+        box-shadow: 0 0 0 2px var(--primary-color, #03a9f4);
+      }
+
+      .listy-row.is-pill .listy-row-text {
+        text-align: left;
+      }
+
+      /* The eventy look draws the eventy card's own body inside the row, so
+         the row gives up its padding to the body's. */
+      .listy-row.is-eventy {
+        padding: 0;
+      }
+
+      /* In a list, the eventy body takes the list's measurements - the same
+         icon, inset, gap, text sizes and height as a default row - so the
+         looks can sit side by side. Only the big number stays eventy's own. */
+      .listy-row.is-eventy .card-content-list {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 12px 18px 12px 12px;
+        gap: 14px;
+        min-height: 66px; /* border-box: the 42px ring plus 12px above and below */
+        --list-icon-size: var(--listy-icon-size, 40px);
+        --list-title-size: 1.02rem;
+        --list-subtitle-size: 0.83rem;
+      }
+
+      .listy-row.is-eventy .list-title {
+        font-weight: 700;
+      }
+
+      .listy-row.is-eventy .listy-controls {
+        margin: 0 14px 14px;
+      }
+
+      .listy-row.paused.is-eventy .card-content-list {
+        opacity: 0.55;
+      }
+
+      .listy-row-pill {
+        flex-shrink: 0;
+        padding: 5px 13px;
+        border-radius: 9999px;
+        background: var(--timeflow-listy-chip-bg);
+        color: var(--timeflow-listy-row-text);
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Digits have no descenders, so centring the font's line box leaves
+         them about 1px high. Trimming the box to cap height and baseline
+         centres the digits themselves, at the same pill height. Browsers
+         without text-box keep the plain padding above. */
+      @supports (text-box: trim-both cap alphabetic) {
+        .listy-row-pill {
+          padding: 11px 13px;
+          line-height: 1;
+          text-box: trim-both cap alphabetic;
+        }
+      }
+
+      .listy-row.paused .listy-row-pill {
+        opacity: 0.55;
+      }
+
+      .listy-controls {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      .listy-control {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 12px 6px;
+        border-radius: 18px;
+        border: 1px solid var(--timeflow-listy-row-border);
+        background: var(--timeflow-listy-chip-bg);
+        color: var(--timeflow-listy-row-text);
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+        --mdc-icon-size: 22px;
+      }
+
+      .listy-control:not(.is-cancel):hover:not(:disabled) {
+        background: color-mix(in srgb, var(--timeflow-listy-chip-bg), currentColor 6%);
+      }
+
+      .listy-control:focus-visible {
+        outline: 2px solid var(--primary-color, #03a9f4);
+        outline-offset: 2px;
+      }
+
+      .listy-control:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .listy-control.is-cancel {
+        color: var(--error-color, #ef4444);
+        background: color-mix(in srgb, var(--error-color, #ef4444) 8%, transparent);
+        border-color: color-mix(in srgb, var(--error-color, #ef4444) 18%, transparent);
+      }
+
       /* ── Listy: what a finished row does to get noticed ────────────
          Two of the four move only the icon, two move the whole pill. A
          finished timer is the one row asking for something, so the motion is
@@ -876,13 +1048,15 @@ export class TimeFlowCard extends LitElement {
         80% { transform: translateY(0); }
       }
 
-      .listy-row.anim-swing .listy-row-chip ha-icon {
+      .listy-row.anim-swing .listy-row-chip ha-icon,
+      .listy-row.anim-swing .list-icon ha-icon {
         display: inline-block;
         transform-origin: 50% 10%;
         animation: listy-swing 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       }
 
-      .listy-row.anim-pulse .listy-row-chip ha-icon {
+      .listy-row.anim-pulse .listy-row-chip ha-icon,
+      .listy-row.anim-pulse .list-icon ha-icon {
         display: inline-block;
         transform-origin: center center;
         animation: listy-pulse 1.5s cubic-bezier(0.25, 1, 0.5, 1) infinite;
@@ -904,7 +1078,9 @@ export class TimeFlowCard extends LitElement {
         /* A row that will not move still has to read as finished: the ring is
            already full and the subtitle already says so. */
         .listy-row.anim-swing .listy-row-chip ha-icon,
+        .listy-row.anim-swing .list-icon ha-icon,
         .listy-row.anim-pulse .listy-row-chip ha-icon,
+        .listy-row.anim-pulse .list-icon ha-icon,
         .listy-row.anim-shake,
         .listy-row.anim-hop {
           animation: none;
@@ -1031,9 +1207,11 @@ export class TimeFlowCard extends LitElement {
     super.connectedCallback();
     // Connect template service for WebSocket subscriptions
     this.templateService.connect();
+    TimerListService.listen(this._onTimerListChange);
     if (this._initialized) {
       this._startCountdownUpdates();
     }
+    if (this.hasUpdated) this._syncSnow();
   }
 
   // Cleanup on disconnect - unsubscribe from all WebSocket connections
@@ -1042,9 +1220,28 @@ export class TimeFlowCard extends LitElement {
     this._stopCountdownUpdates();
     // Disconnect template service - saves cache and unsubscribes
     this.templateService.disconnect();
+    TimerListService.unlisten(this._onTimerListChange);
+    this._snow?.stop();
+    this._snow = null;
+  }
+
+  /**
+   * snow: true lays the snow canvas over whichever ha-card the style drew.
+   * It follows the card: a style change draws a new ha-card, so the old snow
+   * stops and new snow starts on the new one.
+   */
+  private _snow: Snowfall | null = null;
+  private _syncSnow(): void {
+    const card = this.config?.snow ? this.renderRoot.querySelector<HTMLElement>('ha-card') : null;
+    if (this._snow && this._snow.host !== card) {
+      this._snow.stop();
+      this._snow = null;
+    }
+    if (card && !this._snow) this._snow = new Snowfall(card);
   }
 
   updated(changedProperties: Map<string | number | symbol, unknown>): void {
+    this._syncSnow();
     if (changedProperties.has('config')) {
       // Reflect the active style onto the host so layout CSS (e.g. filling the
       // full grid-slot height for minimal-square) can target it reliably without
@@ -1468,10 +1665,16 @@ export class TimeFlowCard extends LitElement {
    * to whole percent because a ring 42px across cannot show finer than that.
    */
   private _computeListSignature(_compact: boolean): string {
+    // The pill shows seconds, so in that look the remaining time is part of
+    // what is drawn. Otherwise it is not, and leaving it out keeps a list that
+    // hides seconds from repainting every second.
+    const pills = this._resolvedConfig.countdown_style === 'pill';
     return this._listRows
       .map((row) => [
         row.key, row.kind, row.title, row.subtitle, Math.round(row.progress), row.state, row.icon,
         row.iconColor, row.iconBackground, row.background, row.textColor, row.ringColor,
+        pills ? row.remaining : '', row.primaryValue, row.primaryUnit,
+        row.controls ? `${row.controls.pause}${row.controls.cancel}${row.controls.adjust}` : '',
       ].join('\u0001'))
       .join('\u0002');
   }
@@ -1526,20 +1729,40 @@ export class TimeFlowCard extends LitElement {
       const label = (timer.userDefinedLabel || '').trim();
       const title = label || ((useDeviceTitle && timer.deviceName) ? timer.deviceName : brand);
 
+      // Once the name is the title, the stock subtitle would say it twice -
+      // "1m remaining on Pizza timer" under a row already headed "Pizza".
+      let subtitle = label
+        ? this._timerRowStatus(timer, showSeconds, compact, useDeviceTitle)
+        : TimerEntityService.getTimerSubtitle(
+            timer,
+            showSeconds,
+            this._localize || undefined,
+            compact
+          );
+
+      // The pill already shows the time, so the second line says where the
+      // timer is, and whether it is paused.
+      if (config.countdown_style === 'pill') {
+        const paused = timer.isPaused ? (this._localize ? this._localize('timer.paused') : 'Paused') : '';
+        const device = timer.deviceName && timer.deviceName !== title ? timer.deviceName : '';
+        subtitle = [paused, device].filter(Boolean).join(' · ') || subtitle;
+      }
+
+      // The big number the eventy look shows, by the same rules as the card.
+      const primary = primaryDisplayUnit(
+        { years: 0, months: 0, weeks: 0, ...parseSecondsToUnits(timer.remaining), total: timer.remaining * 1000 },
+        config
+      );
+
       return {
         key: timer.timerId ?? timer.entityId ?? `timer-${index}`,
         kind,
         title,
-        // Once the name is the title, the stock subtitle would say it twice -
-        // "1m remaining on Pizza timer" under a row already headed "Pizza".
-        subtitle: label
-          ? this._timerRowStatus(timer, showSeconds, compact, useDeviceTitle)
-          : TimerEntityService.getTimerSubtitle(
-              timer,
-              showSeconds,
-              this._localize || undefined,
-              compact
-            ),
+        subtitle,
+        remaining: timer.remaining,
+        primaryValue: primary.value,
+        primaryUnit: getLocalizedEventyLabel(primary.unit, primary.value, this._localize || undefined),
+        controls: this._timerRowControls(timer),
         progress: Math.min(100, Math.max(0, timer.progress)),
         state: timer.finished ? 'finished' : (timer.isPaused ? 'paused' : 'running'),
         icon: palette.icon,
@@ -1617,6 +1840,26 @@ export class TimeFlowCard extends LitElement {
   }
 
   /**
+   * What a timer row's buttons may do, or nothing for a timer the card cannot
+   * act on. Only timer lists qualify, and only for the actions the list says
+   * it supports.
+   */
+  private _timerRowControls(timer: TimerData): ListRowControls | undefined {
+    if (!timer.entityId || !timer.timerId || !TimerListService.isTimerList(timer.entityId)) {
+      return undefined;
+    }
+    const features = Number(this.hass?.states?.[timer.entityId]?.attributes?.supported_features) || 0;
+    const controls: ListRowControls = {
+      entityId: timer.entityId,
+      timerId: timer.timerId,
+      pause: (features & TIMER_LIST_FEATURE.PAUSE) !== 0,
+      cancel: (features & TIMER_LIST_FEATURE.CANCEL) !== 0,
+      adjust: (features & TIMER_LIST_FEATURE.ADD_TIME) !== 0,
+    };
+    return controls.pause || controls.cancel || controls.adjust ? controls : undefined;
+  }
+
+  /**
    * Rows for the countdowns pinned through `countdowns`.
    *
    * Each entry is evaluated by its own CountdownService rather than the card's:
@@ -1644,11 +1887,13 @@ export class TimeFlowCard extends LitElement {
       let progress = 0;
       let expired = false;
       let remainingMs = 0;
+      let primary = { value: 0, unit: 'second' as Parameters<typeof getLocalizedEventyLabel>[0] };
 
       try {
         await service.updateCountdown(entryConfig, this.hass);
         expired = service.isExpired();
         remainingMs = service.getTimeRemaining().total;
+        primary = service.getPrimaryDisplayUnit(entryConfig);
         progress = await service.calculateProgress(entryConfig, this.hass);
         subtitle = entryConfig.subtitle || service.getSubtitle(
           entryConfig,
@@ -1709,6 +1954,8 @@ export class TimeFlowCard extends LitElement {
         kind,
         title: entryConfig.title || fallbackTitle,
         subtitle,
+        primaryValue: primary.value,
+        primaryUnit: getLocalizedEventyLabel(primary.unit, primary.value, this._localize || undefined),
         progress: Math.min(100, Math.max(0, progress)),
         state,
         icon,
@@ -1927,6 +2174,16 @@ export class TimeFlowCard extends LitElement {
   }
 
   private _renderListyRow(row: ListRow): TemplateResult {
+    // The pill needs a time to show, so pinned date rows keep the ring.
+    const rowStyle = this._resolvedConfig.countdown_style;
+    const look: ListyLook = rowStyle === 'eventy'
+      ? 'eventy'
+      : (rowStyle === 'pill' && row.remaining !== undefined ? 'pill' : 'ring');
+    const controls = this._resolvedConfig.timer_controls ? row.controls : undefined;
+    if (look !== 'ring' || controls) {
+      return this._renderListyHeadRow(row, look, controls);
+    }
+
     const rowStyles = [
       ...(row.background ? [`background: ${row.background}`] : []),
       ...(row.textColor ? [`--timeflow-listy-row-text: ${row.textColor}`] : []),
@@ -1955,6 +2212,164 @@ export class TimeFlowCard extends LitElement {
         ${this._renderListyRing(row)}
       </div>
     `;
+  }
+
+  /**
+   * A row drawn as a head with room underneath: used by the pill look, and by
+   * any row whose timer the card can act on. The head ends in the time pill or
+   * the ring, whichever look is set; with controls, tapping it opens
+   * +5 min, -5 min, pause and cancel below.
+   *
+   * With controls the row stops its pointer and key events from reaching
+   * ha-card, whose tap action would otherwise fire on every button press.
+   */
+  private _renderListyHeadRow(row: ListRow, look: ListyLook, controls?: ListRowControls): TemplateResult {
+    const pill = look === 'pill';
+    const expanded = !!controls && this._expandedRowKey === row.key;
+    const rowStyles = [
+      ...(row.background ? [`background: ${row.background}`] : []),
+      ...(row.textColor ? [`--timeflow-listy-row-text: ${row.textColor}`] : []),
+    ].join('; ');
+    const pillStyles = [
+      ...(row.iconBackground ? [`background: ${row.iconBackground}`] : []),
+      ...(row.iconColor ? [`color: ${row.iconColor}`] : []),
+    ].join('; ');
+    const toggle = () => {
+      this._expandedRowKey = expanded ? null : row.key;
+    };
+
+    return html`
+      <div
+        class="listy-row has-head is-${look} ${row.state} ${this._expiredRowAnimation(row)} ${row.textColor ? 'has-text-color' : ''} ${expanded ? 'expanded' : ''}"
+        style="${look === 'eventy' && row.textColor ? `${rowStyles}; --timeflow-card-text-color: ${row.textColor}` : rowStyles}"
+        @click=${controls ? this._swallow : nothing}
+        @mousedown=${controls ? this._swallow : nothing}
+        @touchstart=${controls ? this._swallow : nothing}
+        @touchend=${controls ? this._swallow : nothing}
+        @keydown=${controls ? this._swallow : nothing}
+      >
+        <div
+          class="listy-row-head"
+          role=${controls ? 'button' : nothing}
+          tabindex=${controls ? '0' : nothing}
+          aria-expanded=${controls ? String(expanded) : nothing}
+          @click=${controls ? toggle : nothing}
+          @keydown=${controls
+            ? (ev: KeyboardEvent) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                toggle();
+              }
+            }
+            : nothing}
+        >
+          ${look === 'eventy'
+            ? html`<div class="card-content-list">${this._renderEventyParts({
+              icon: row.icon,
+              iconColor: row.iconColor || 'var(--primary-color, var(--primary-text-color))',
+              iconBackground: row.iconBackground || 'rgba(var(--rgb-primary-color, 66, 133, 244), 0.15)',
+              title: row.title,
+              subtitle: row.subtitle,
+              value: row.primaryValue ?? 0,
+              unit: row.primaryUnit ?? '',
+            })}</div>`
+            : html`
+              <div
+                class="listy-row-chip"
+                style="${row.iconBackground ? `background: ${row.iconBackground}` : ''}"
+              >
+                <ha-icon
+                  icon="${row.icon}"
+                  style="${row.iconColor ? `color: ${row.iconColor}` : ''}"
+                ></ha-icon>
+              </div>
+
+              <div class="listy-row-text">
+                <span class="listy-row-title">${row.title}</span>
+                <span class="listy-row-subtitle">${row.subtitle}</span>
+              </div>
+
+              ${pill
+                ? html`<span class="listy-row-pill" style="${pillStyles}">${this._formatPillTime(row.remaining ?? 0)}</span>`
+                : this._renderListyRing(row)}
+            `}
+        </div>
+
+        ${expanded && controls ? this._renderListyControls(row, controls) : nothing}
+      </div>
+    `;
+  }
+
+  private _renderListyControls(row: ListRow, controls: ListRowControls): TemplateResult {
+    const t = this._localize;
+    const label = (key: string, fallback: string, args?: Record<string, unknown>) =>
+      t ? t(key, args) : fallback;
+    const paused = row.state === 'paused';
+    const step = LISTY_CONTROL_STEP_SECONDS;
+    const minutes = step / 60;
+
+    return html`
+      <div class="listy-controls">
+        ${controls.adjust ? html`
+          <button class="listy-control" @click=${() => this._runTimerListAction(controls, 'add_time', step)}>
+            <ha-icon icon="mdi:plus"></ha-icon>
+            <span>${label('timer.add_minutes', `+${minutes} min`, { minutes })}</span>
+          </button>
+          <button
+            class="listy-control"
+            ?disabled=${(row.remaining ?? 0) <= step}
+            @click=${() => this._runTimerListAction(controls, 'subtract_time', step)}
+          >
+            <ha-icon icon="mdi:minus"></ha-icon>
+            <span>${label('timer.subtract_minutes', `-${minutes} min`, { minutes })}</span>
+          </button>
+        ` : nothing}
+        ${controls.pause ? html`
+          <button
+            class="listy-control"
+            @click=${() => this._runTimerListAction(controls, paused ? 'unpause_timer' : 'pause_timer')}
+          >
+            <ha-icon icon="${paused ? 'mdi:play' : 'mdi:pause'}"></ha-icon>
+            <span>${paused ? label('timer.resume', 'Resume') : label('timer.pause', 'Pause')}</span>
+          </button>
+        ` : nothing}
+        ${controls.cancel ? html`
+          <button class="listy-control is-cancel" @click=${() => this._runTimerListAction(controls, 'cancel_timer')}>
+            <ha-icon icon="mdi:close"></ha-icon>
+            <span>${label('timer.cancel', 'Cancel')}</span>
+          </button>
+        ` : nothing}
+      </div>
+    `;
+  }
+
+  /** Keeps a row's own presses away from the card's tap and hold actions. */
+  private _swallow = (ev: Event): void => {
+    ev.stopPropagation();
+  };
+
+  /**
+   * Calls one timer_list action on the row's timer. The row updates itself
+   * from the change Home Assistant pushes back, so nothing is changed here.
+   */
+  private _runTimerListAction(controls: ListRowControls, service: string, seconds?: number): void {
+    if (!this.hass) return;
+    const data: Record<string, unknown> = { entity_id: controls.entityId, timer_id: controls.timerId };
+    if (seconds) data.duration = seconds;
+    Promise.resolve(this.hass.callService('timer_list', service, data)).catch((err) => {
+      console.warn(`[TimeFlow] timer_list.${service} failed`, err);
+    });
+  }
+
+  /** "04:12" under an hour, "1:04:12" from one, as a kitchen timer reads. */
+  private _formatPillTime(seconds: number): string {
+    const total = Math.max(0, Math.ceil(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = String(total % 60).padStart(2, '0');
+    return hours > 0
+      ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}`
+      : `${String(minutes).padStart(2, '0')}:${secs}`;
   }
 
   /**
@@ -2235,31 +2650,56 @@ export class TimeFlowCard extends LitElement {
         @action=${shouldEnableActions && this.hass ? createHandleAction(this.hass, configWithDefaults) : undefined}
       >
         <div class="card-content-list ${hasHeaderIcon ? '' : 'no-list-icon'}">
-          ${hasHeaderIcon ? html`
-            <div 
-              class="list-icon" 
-              style="background: ${header_icon_background || 'rgba(var(--rgb-primary-color, 66, 133, 244), 0.15)'};"
-            >
-              <ha-icon 
-                icon="${header_icon}"
-                style="color: ${header_icon_color || 'var(--primary-color, var(--primary-text-color))'}"
-              ></ha-icon>
-            </div>
-          ` : ''}
-          
-          <!-- Title & Subtitle -->
-          <div class="list-title-section">
-            <h2 class="list-title">${titleText}</h2>
-            <p class="list-subtitle">${subtitleText}</p>
-          </div>
-          
-          <!-- Countdown Display -->
-          <div class="list-countdown">
-            <span class="list-countdown-value">${primaryValue}</span>
-            <span class="list-countdown-unit">${primaryUnit}</span>
-          </div>
+          ${this._renderEventyParts({
+            icon: hasHeaderIcon ? header_icon : undefined,
+            iconColor: header_icon_color || 'var(--primary-color, var(--primary-text-color))',
+            iconBackground: header_icon_background || 'rgba(var(--rgb-primary-color, 66, 133, 244), 0.15)',
+            title: titleText,
+            subtitle: subtitleText,
+            value: primaryValue,
+            unit: primaryUnit,
+          })}
         </div>
       </ha-card>
+    `;
+  }
+
+  /**
+   * The inside of an eventy card: icon, title and subtitle, and the one big
+   * number with its unit. The eventy card draws it once inside its ha-card;
+   * a list with countdown_style: eventy draws it once per row.
+   */
+  private _renderEventyParts(parts: {
+    icon?: string;
+    iconColor: string;
+    iconBackground: string;
+    title: string;
+    subtitle: string;
+    value: number | string;
+    unit: string;
+  }): TemplateResult {
+    return html`
+      ${parts.icon ? html`
+        <div 
+          class="list-icon" 
+          style="background: ${parts.iconBackground};"
+        >
+          <ha-icon 
+            icon="${parts.icon}"
+            style="color: ${parts.iconColor}"
+          ></ha-icon>
+        </div>
+      ` : ''}
+
+      <div class="list-title-section">
+        <h2 class="list-title">${parts.title}</h2>
+        <p class="list-subtitle">${parts.subtitle}</p>
+      </div>
+
+      <div class="list-countdown">
+        <span class="list-countdown-value">${parts.value}</span>
+        <span class="list-countdown-unit">${parts.unit}</span>
+      </div>
     `;
   }
 

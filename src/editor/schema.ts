@@ -342,7 +342,21 @@ function discoverySection(caps: StyleCapabilities): FormSchema[] {
         { name: 'show_seconds', selector: { boolean: {} } },
         { name: 'compact_format', selector: { boolean: {} } },
         { name: 'show_count', selector: { boolean: {} } },
+        { name: 'timer_controls', selector: { boolean: {} } },
       ],
+    },
+    {
+      name: 'countdown_style',
+      selector: {
+        select: {
+          mode: 'dropdown',
+          options: [
+            { value: 'default', label: 'Default' },
+            { value: 'pill', label: 'Pill' },
+            { value: 'eventy', label: 'Eventy' },
+          ],
+        },
+      },
     },
     {
       name: 'expired_row_animation',
@@ -381,6 +395,7 @@ function appearanceSection(caps: StyleCapabilities): FormSchema[] {
   schema.push(
     templatable('background_color', { text: {} }),
     templatable('text_color', { text: {} }),
+    { name: 'snow', selector: { boolean: {} } },
   );
 
   return [{

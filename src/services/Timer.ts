@@ -3,6 +3,7 @@ import { StandardTimerService } from './StandardTimer';
 import { AlexaTimerService } from './AlexaTimer';
 import { GoogleTimerService } from './GoogleTimer';
 import { VoiceSatelliteTimerService } from './VoiceSatelliteTimer';
+import { TimerListService } from './TimerList';
 import { LocalizeFunction } from '../utils/localize';
 
 export interface TimerData {
@@ -22,7 +23,7 @@ export interface TimerData {
   userDefinedLabel?: string; // User-defined timer label (e.g., "Pizza")
   // NEW: Google Home specific properties
   isGoogleTimer?: boolean;
-  // NEW: Voice Satellite (assist_satellite active_timers)
+  // Voice timers: assist_satellite active_timers, or a timer_list entity
   isVoiceSatelliteTimer?: boolean;
   googleTimerId?: string; // Google Home timer_id for tracking
   googleTimerStatus?: "none" | "set" | "ringing" | "paused"; // Google Home timer status (includes ringing)
@@ -54,6 +55,9 @@ export class TimerEntityService {
 
     // Voice Satellite: timers ride on the satellite entity itself
     if (this.isVoiceSatelliteTimer(entityId)) return true;
+
+    // Timer lists hold their timers behind a websocket subscription
+    if (TimerListService.isTimerList(entityId)) return true;
     
     // Alexa Media Player timer sensors
     if (entityId.includes('_next_timer') || 
@@ -132,6 +136,11 @@ export class TimerEntityService {
       return null;
     }
 
+    // Before the Alexa check, whose name heuristics could claim a list id
+    if (TimerListService.isTimerList(entityId)) {
+      return TimerListService.getTimerListData(entityId, hass);
+    }
+
     // Handle Alexa timers
     if (this.isAlexaTimer(entityId, hass)) {
       return AlexaTimerService.getAlexaTimerData(
@@ -186,6 +195,10 @@ export class TimerEntityService {
     const entity = hass.states[entityId];
     if (!entity) {
       return [];
+    }
+
+    if (TimerListService.isTimerList(entityId)) {
+      return TimerListService.parseAllTimers(entityId, hass);
     }
 
     if (this.isAlexaTimer(entityId, hass)) {
@@ -247,15 +260,20 @@ export class TimerEntityService {
   }
 
   /**
-   * AUTO-DISCOVERY: every Voice Satellite that can hold timers
+   * AUTO-DISCOVERY: every voice satellite that can hold timers, whether it
+   * publishes them on its assist_satellite entity or in a timer list
+   * (ESPHome satellites and Voice PE, Home Assistant 2026.12+).
    * @param hass - Home Assistant object
-   * @returns string[] - Satellite entity ids currently holding timers
+   * @returns string[] - Entity ids currently holding timers
    */
   static discoverVoiceSatelliteTimers(
     hass: HomeAssistant,
     onCandidate?: (entityId: string) => void
   ): string[] {
-    return VoiceSatelliteTimerService.discoverVoiceSatelliteTimers(hass, onCandidate);
+    return [
+      ...VoiceSatelliteTimerService.discoverVoiceSatelliteTimers(hass, onCandidate),
+      ...TimerListService.discoverTimerLists(hass, onCandidate),
+    ];
   }
 
   /**
@@ -448,6 +466,11 @@ export class TimerEntityService {
     const entity = hass.states[entityId];
     if (!entity) {
       return 'Timer';
+    }
+
+    if (TimerListService.isTimerList(entityId)) {
+      return TimerListService.getTimerListData(entityId, hass)?.userDefinedLabel
+        || entity.attributes.friendly_name || 'Voice Satellite';
     }
 
     // Handle Alexa timers

@@ -26,6 +26,11 @@ const languages: Record<string, LanguageRecord> = {
       paused_time_left: 'Timer paused - {time} left',
       google_paused: 'Google Home timer paused - {time} left',
       timer_ready: 'Timer ready',
+      add_minutes: '+{minutes} min',
+      subtract_minutes: '-{minutes} min',
+      pause: 'Pause',
+      resume: 'Resume',
+      cancel: 'Cancel',
     },
     countdown: {
       starting: 'Starting...',
