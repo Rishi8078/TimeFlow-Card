@@ -48,6 +48,11 @@ const templateCache = new CacheManager<RenderTemplateResult>(60000);
  * - Significantly fewer API calls (only one subscription per unique template)
  * - No polling needed - HA pushes updates automatically
  */
+/** True for a value shaped like an entity id, such as input_datetime.next_day_off. */
+export function looksLikeEntityId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(value);
+}
+
 export class TemplateService {
   // Map of template string -> subscription unsubscribe function
   private _unsubRenderTemplates: Map<string, Promise<UnsubscribeFunc>> = new Map();
@@ -380,6 +385,12 @@ export class TemplateService {
       }
       this._staticEntityReads.add(value);
       return entity.state;
+    }
+
+    // An entity Home Assistant hasn't given the card yet is still watched, so
+    // the card recomputes the moment it appears instead of waiting for a tick.
+    if (hass && looksLikeEntityId(value)) {
+      this._staticEntityReads.add(value);
     }
 
     return value;

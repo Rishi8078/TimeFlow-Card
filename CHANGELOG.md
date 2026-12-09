@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`countdown_style`**: draw `listy` rows as `default` (progress ring), `pill` (time in a pill) or `eventy` (big number and unit). Every style keeps the same row size ([#66](https://github.com/Rishi8078/TimeFlow-Card/issues/66))
 - **`snow`**: falling snow with spinning snowflakes that piles up along the bottom of any card style and slowly melts. Snowflake shapes from the free "Let it snow" animation on LottieFiles
 
+### Fixed
+
+- **Progress ring overshooting on load**: a card whose dates come from entities, such as `input_datetime` helpers, no longer shows a full ring that winds back once Home Assistant loads. The ring now starts empty and grows to the right value ([#69](https://github.com/Rishi8078/TimeFlow-Card/issues/69))
+
 ## [4.1.0] - 2026-11-12
 
 ### Added

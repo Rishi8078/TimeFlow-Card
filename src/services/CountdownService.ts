@@ -1,4 +1,4 @@
-import { TemplateService } from './TemplateService';
+import { TemplateService, looksLikeEntityId } from './TemplateService';
 import { HomeAssistant, CountdownState, CardConfig } from '../types/index';
 import { TimerEntityService, TimerData } from './Timer';
 import { LocalizeFunction } from '../utils/localize';
@@ -564,7 +564,7 @@ export class CountdownService {
       if (!config.target_date) return this.timeRemaining;
 
       const now = new Date().getTime();
-      const targetDateValue = await this.templateService.resolveValue(config.target_date);
+      const targetDateValue = await this._resolveDate(config.target_date);
 
       if (!targetDateValue) {
         return this.timeRemaining;
@@ -597,6 +597,18 @@ export class CountdownService {
   }
 
   /**
+   * A date field's value, or undefined while it names an entity Home Assistant
+   * hasn't handed the card yet. Unresolved, the entity id itself comes back,
+   * and the date parser's last resort turns unreadable text into "now" - which
+   * drew a countdown as finished, with a full ring, until the real date arrived.
+   */
+  private async _resolveDate(value: string | undefined): Promise<string | undefined> {
+    if (!value) return undefined;
+    const resolved = await this.templateService.resolveValue(value);
+    return resolved === value && looksLikeEntityId(value) ? undefined : resolved;
+  }
+
+  /**
    * Calculates progress percentage (enhanced for Alexa and Google Home)
    * @param {Object} config - Card configuration
    * @param {Object} hass - Home Assistant object
@@ -623,7 +635,7 @@ export class CountdownService {
       }
     }
 
-    const targetDateValue = await this.templateService.resolveValue(config.target_date);
+    const targetDateValue = await this._resolveDate(config.target_date);
     if (!targetDateValue) return 0;
 
     // Use the helper method for consistent date parsing
@@ -636,7 +648,7 @@ export class CountdownService {
       const elapsed = now - targetDate;
 
       if (config.count_up_goal_date) {
-        const goalDateValue = await this.templateService.resolveValue(config.count_up_goal_date);
+        const goalDateValue = await this._resolveDate(config.count_up_goal_date);
         const goalDate = this.dateParser.parseISODate(goalDateValue);
 
         if (!isNaN(goalDate) && goalDate > targetDate) {
@@ -663,7 +675,7 @@ export class CountdownService {
 
     let creationDate;
     if (config.creation_date) {
-      const creationDateValue = await this.templateService.resolveValue(config.creation_date);
+      const creationDateValue = await this._resolveDate(config.creation_date);
 
       if (creationDateValue) {
         // Use the helper method for consistent date parsing
@@ -931,7 +943,8 @@ export class CountdownService {
   async isInactive(config: CardConfig): Promise<boolean> {
     if (!config.target_date) return false;
 
-    const targetValue = await this.templateService.resolveValue(config.target_date);
+    const targetValue = await this._resolveDate(config.target_date);
+    if (!targetValue) return false;
     const target = this.dateParser.parseISODate(targetValue);
     if (isNaN(target)) return false;
 
@@ -941,7 +954,8 @@ export class CountdownService {
     if (now < target) return true;
     if (!config.count_up_goal_date) return false;
 
-    const goalValue = await this.templateService.resolveValue(config.count_up_goal_date);
+    const goalValue = await this._resolveDate(config.count_up_goal_date);
+    if (!goalValue) return false;
     const goal = this.dateParser.parseISODate(goalValue);
     return !isNaN(goal) && now >= goal;
   }
