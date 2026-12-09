@@ -25,7 +25,7 @@ execFileSync(
   { cwd: repoRoot, stdio: 'pipe' }
 );
 const { TimerEntityService } = require(path.join(outDir, 'services', 'Timer.js'));
-const { CountdownService, primaryDisplayUnit } = require(path.join(outDir, 'services', 'CountdownService.js'));
+const { CountdownService, primaryDisplayUnit, listyRowLook } = require(path.join(outDir, 'services', 'CountdownService.js'));
 const { ConfigValidator } = require(path.join(outDir, 'utils', 'ConfigValidator.js'));
 const { DateParser } = require(path.join(outDir, 'utils', 'DateParser.js'));
 const {
@@ -761,6 +761,17 @@ function hassWith(states) {
   check('Big number: a hidden unit is skipped', noMonths.value === 3 && noMonths.unit === 'day', JSON.stringify(noMonths));
   const done = pick({});
   check('Big number: nothing left reads 0 seconds', done.value === 0 && done.unit === 'second', JSON.stringify(done));
+}
+
+// ── countdown_style (issue #66) ─────────────────────────────────────────────
+
+{
+  check('Countdown style: no setting keeps the ring', listyRowLook(undefined, true) === 'ring');
+  check('Countdown style: default is the ring', listyRowLook('default', true) === 'ring');
+  check('Countdown style: pill on a row with a time', listyRowLook('pill', true) === 'pill');
+  check('Countdown style: pill on a pinned date keeps the ring', listyRowLook('pill', false) === 'ring');
+  check('Countdown style: eventy on any row', listyRowLook('eventy', true) === 'eventy' && listyRowLook('eventy', false) === 'eventy');
+  check('Countdown style: an unknown value falls back to the ring', listyRowLook('gridy', true) === 'ring');
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────

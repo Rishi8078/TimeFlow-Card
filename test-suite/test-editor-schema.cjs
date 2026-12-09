@@ -310,6 +310,18 @@ const dateCfg = (extra = {}) => ({ type: 'custom:timeflow-card', target_date: '2
   }
 }
 
+// ── countdown_style is listy-only (issue #66) ───────────────────────────────
+
+{
+  const item = fields(computeSchema({ style: 'listy' })).find((f) => f.name === 'countdown_style');
+  const values = item ? item.selector.select.options.map((o) => o.value).join(',') : '';
+  check('Countdown style: listy offers default, pill and eventy', values === 'default,pill,eventy', values);
+  const elsewhere = STYLES.filter((style) => style !== 'listy'
+    && fieldNames(computeSchema({ style, target_date: 'x' })).includes('countdown_style'));
+  check('Countdown style: no other style shows it', elsewhere.length === 0, elsewhere.join(','));
+  check('Countdown style: labelled for the editor', computeLabel({ name: 'countdown_style' }) === 'Countdown Style');
+}
+
 // ── Universals ──────────────────────────────────────────────────────────────
 
 {

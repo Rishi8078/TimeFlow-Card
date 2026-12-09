@@ -7,7 +7,7 @@ import { DateParser } from '../utils/DateParser';
 import { ConfigValidator, ValidationResult, ValidationError } from '../utils/ConfigValidator';
 import { TemplateService } from '../services/TemplateService';
 import { TimerListService, TIMER_LIST_FEATURE } from '../services/TimerList';
-import { CountdownService, primaryDisplayUnit } from '../services/CountdownService';
+import { CountdownService, primaryDisplayUnit, listyRowLook, ListyLook } from '../services/CountdownService';
 import { StyleManager } from '../utils/StyleManager';
 import { setupLocalize, LocalizeFunction } from '../utils/localize';
 import { HomeAssistant, CountdownState, CardConfig, ActionHandlerEvent, ListRow, ListRowKind, ListRowControls, ListEntryConfig } from '../types/index';
@@ -47,8 +47,6 @@ const GRID_ROW_MAX = 50;
 const GRID_DOT_SIZE_DEFAULT = 10;
 const GRID_DOT_SIZE_MIN = 4;
 
-// How a listy row is drawn: the ring (default), the time pill, or the eventy body.
-type ListyLook = 'ring' | 'pill' | 'eventy';
 
 // How far +/- moves a timer from a timer_controls row.
 const LISTY_CONTROL_STEP_SECONDS = 300;
@@ -2174,11 +2172,7 @@ export class TimeFlowCard extends LitElement {
   }
 
   private _renderListyRow(row: ListRow): TemplateResult {
-    // The pill needs a time to show, so pinned date rows keep the ring.
-    const rowStyle = this._resolvedConfig.countdown_style;
-    const look: ListyLook = rowStyle === 'eventy'
-      ? 'eventy'
-      : (rowStyle === 'pill' && row.remaining !== undefined ? 'pill' : 'ring');
+    const look = listyRowLook(this._resolvedConfig.countdown_style, row.remaining !== undefined);
     const controls = this._resolvedConfig.timer_controls ? row.controls : undefined;
     if (look !== 'ring' || controls) {
       return this._renderListyHeadRow(row, look, controls);

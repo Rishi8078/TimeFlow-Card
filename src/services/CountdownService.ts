@@ -21,6 +21,18 @@ export type TimeBreakdown = Pick<CountdownState, 'years' | 'months' | 'weeks' | 
 
 export type PrimaryUnit = 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second';
 
+/** How a listy row is drawn: the ring (default), the time pill, or the eventy body. */
+export type ListyLook = 'ring' | 'pill' | 'eventy';
+
+/**
+ * The look countdown_style asks for. The pill needs a time to show, so a row
+ * without one (a pinned date) keeps the ring; anything unknown is the default.
+ */
+export function listyRowLook(style: CardConfig['countdown_style'], hasTime: boolean): ListyLook {
+  if (style === 'eventy') return 'eventy';
+  return style === 'pill' && hasTime ? 'pill' : 'ring';
+}
+
 /**
  * The one unit a countdown is best told in - "12 days", "4 minutes" - as the
  * eventy style shows it. The largest non-zero unit the config shows wins.

@@ -1010,10 +1010,10 @@ function e(e,t,i,s){var o,r=arguments.length,a=r<3?t:null===s?s=Object.getOwnPro
             `}
         </div>
       </ha-card>
-    `}_expiredRowAnimation(e){const t=this._resolvedConfig.expired_row_animation;return"finished"===e.state&&t&&"none"!==t?`anim-${t}`:""}_renderListyRow(e){const t=this._resolvedConfig.countdown_style,i="eventy"===t?"eventy":"pill"===t&&void 0!==e.remaining?"pill":"ring",s=this._resolvedConfig.timer_controls?e.controls:void 0;if("ring"!==i||s)return this._renderListyHeadRow(e,i,s);const o=[...e.background?[`background: ${e.background}`]:[],...e.textColor?[`--timeflow-listy-row-text: ${e.textColor}`]:[]].join("; ");return V`
+    `}_expiredRowAnimation(e){const t=this._resolvedConfig.expired_row_animation;return"finished"===e.state&&t&&"none"!==t?`anim-${t}`:""}_renderListyRow(e){const t=(i=this._resolvedConfig.countdown_style,s=void 0!==e.remaining,"eventy"===i?"eventy":"pill"===i&&s?"pill":"ring");var i,s;const o=this._resolvedConfig.timer_controls?e.controls:void 0;if("ring"!==t||o)return this._renderListyHeadRow(e,t,o);const r=[...e.background?[`background: ${e.background}`]:[],...e.textColor?[`--timeflow-listy-row-text: ${e.textColor}`]:[]].join("; ");return V`
       <div
         class="listy-row ${e.state} ${this._expiredRowAnimation(e)} ${e.textColor?"has-text-color":""}"
-        style="${o}"
+        style="${r}"
       >
         <div
           class="listy-row-chip"
