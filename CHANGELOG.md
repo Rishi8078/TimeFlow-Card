@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Progress ring overshooting on load**: a card whose dates come from entities, such as `input_datetime` helpers, no longer shows a full ring that winds back once Home Assistant loads. The ring now starts empty and grows to the right value ([#69](https://github.com/Rishi8078/TimeFlow-Card/issues/69))
+- **`hide_when_inactive` on `listy` cards**: a list now hides while no timer is running and every pinned date has passed, and comes back when a timer starts. The editor shows the switch for `listy` cards too ([#60](https://github.com/Rishi8078/TimeFlow-Card/issues/60))
 
 ## [4.1.0] - 2026-11-12
 

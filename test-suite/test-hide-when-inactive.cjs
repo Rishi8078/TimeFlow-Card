@@ -20,7 +20,7 @@ execFileSync(
    '--outDir', outDir, '--module', 'commonjs', '--target', 'es2020', '--skipLibCheck'],
   { cwd: repoRoot, stdio: 'pipe' }
 );
-const { CountdownService } = require(path.join(outDir, 'services', 'CountdownService.js'));
+const { CountdownService, listyIsIdle } = require(path.join(outDir, 'services', 'CountdownService.js'));
 const { computeSourceSchema, computeHideWhenInactiveSchema } = require(path.join(outDir, 'editor', 'schema.js'));
 
 // The two collaborators isInactive() uses, reduced to what it asks of them.
@@ -88,6 +88,19 @@ function check(name, pass, detail) {
   // that carries the explanation on hover.
   check('Editor: the source form no longer carries it',
     !names(computeSourceSchema({ target_date: iso(HOUR) }, 'date')).includes('hide_when_inactive'));
+
+  // Listy (#60): idle while no timer is up and every pinned date has passed.
+  const row = (kind, state) => ({ kind, state });
+  check('Listy: no rows is idle', listyIsIdle([]) === true);
+  check('Listy: only passed dates is idle',
+    listyIsIdle([row('event', 'finished'), row('event', 'finished')]) === true);
+  check('Listy: a running timer shows it', listyIsIdle([row('alexa', 'running')]) === false);
+  check('Listy: a paused timer shows it', listyIsIdle([row('timer', 'paused')]) === false);
+  check('Listy: a finished timer still rings', listyIsIdle([row('voice', 'finished')]) === false);
+  check('Listy: an upcoming pinned date shows it',
+    listyIsIdle([row('event', 'finished'), row('event', 'running')]) === false);
+  check('Editor: a listy card gets the switch',
+    names(computeHideWhenInactiveSchema({ style: 'listy', auto_discover_google: true }, 'auto')).includes('hide_when_inactive'));
 
   const failed = results.filter((r) => !r.pass);
   console.log(`\nRESULTS: ${results.length - failed.length} passed, ${failed.length} failed`);

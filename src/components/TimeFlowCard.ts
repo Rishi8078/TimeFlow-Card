@@ -7,7 +7,7 @@ import { DateParser } from '../utils/DateParser';
 import { ConfigValidator, ValidationResult, ValidationError } from '../utils/ConfigValidator';
 import { TemplateService } from '../services/TemplateService';
 import { TimerListService, TIMER_LIST_FEATURE } from '../services/TimerList';
-import { CountdownService, primaryDisplayUnit, listyRowLook, ListyLook } from '../services/CountdownService';
+import { CountdownService, primaryDisplayUnit, listyRowLook, listyIsIdle, ListyLook } from '../services/CountdownService';
 import { StyleManager } from '../utils/StyleManager';
 import { setupLocalize, LocalizeFunction } from '../utils/localize';
 import { HomeAssistant, CountdownState, CardConfig, ActionHandlerEvent, ListRow, ListRowKind, ListRowControls, ListEntryConfig } from '../types/index';
@@ -1599,6 +1599,8 @@ export class TimeFlowCard extends LitElement {
     // lands before the signature is taken.
     if (resolvedConfig.style === 'listy') {
       await this._buildListRows(resolvedConfig);
+      // A list has no target date of its own; it is idle when nothing in it is.
+      this._hidden = resolvedConfig.hide_when_inactive === true && listyIsIdle(this._listRows);
     } else if (this._listRows.length > 0) {
       this._listRows = [];
       this._listTimers = [];

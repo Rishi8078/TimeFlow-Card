@@ -837,7 +837,9 @@ export class TimeFlowCardEditor extends LitElement {
                 ? this._renderSwitchRow(
                     'sec-hide-inactive',
                     'Hide When Inactive',
-                    'Removes the card from the view while there is nothing to count: before the start date, and once the target or goal date has passed.',
+                    isList
+                        ? 'Removes the card from the view while no timer is running and every pinned date has passed.'
+                        : 'Removes the card from the view while there is nothing to count: before the start date, and once the target or goal date has passed.',
                     displayCfg as CardConfig, hideInactiveSchema)
                 : nothing}
             ${isList && showsTitle ? this._renderTitleField() : nothing}

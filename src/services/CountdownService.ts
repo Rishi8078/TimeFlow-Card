@@ -1,5 +1,5 @@
 import { TemplateService, looksLikeEntityId } from './TemplateService';
-import { HomeAssistant, CountdownState, CardConfig } from '../types/index';
+import { HomeAssistant, CountdownState, CardConfig, ListRow } from '../types/index';
 import { TimerEntityService, TimerData } from './Timer';
 import { LocalizeFunction } from '../utils/localize';
 import { 
@@ -31,6 +31,15 @@ export type ListyLook = 'ring' | 'pill' | 'eventy';
 export function listyRowLook(style: CardConfig['countdown_style'], hasTime: boolean): ListyLook {
   if (style === 'eventy') return 'eventy';
   return style === 'pill' && hasTime ? 'pill' : 'ring';
+}
+
+/**
+ * Is a listy card idle, for hide_when_inactive? Yes when it has no rows, or
+ * only pinned dates that have passed. A finished timer still counts: it is
+ * ringing and someone needs to see it.
+ */
+export function listyIsIdle(rows: Pick<ListRow, 'kind' | 'state'>[]): boolean {
+  return rows.every((row) => row.kind === 'event' && row.state === 'finished');
 }
 
 /**

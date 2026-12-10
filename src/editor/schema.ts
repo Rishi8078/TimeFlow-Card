@@ -163,16 +163,16 @@ function countUpCycleSection(config: CardConfig, source: SourceType): FormSchema
 }
 
 /**
- * Hiding an idle card is only meaningful for a date-driven one: those are the
- * cards with a before and an after. A timer card is already empty-handed when
- * no timer runs, and the list style shows its own empty state.
+ * Hiding an idle card is meaningful for a date-driven one, which has a before
+ * and an after, and for the list style, which is idle while no timer runs. A
+ * single timer card is already empty-handed when no timer runs.
  *
  * The switch carries no label or helper of its own: the editor renders a
  * heading beside it whose explanation lives on hover, which ha-form has no way
  * to attach to a field.
  */
-function hideWhenInactiveSection(source: SourceType): FormSchema[] {
-  if (!usesDateFields(source)) return [];
+function hideWhenInactiveSection(source: SourceType, isList: boolean): FormSchema[] {
+  if (!isList && !usesDateFields(source)) return [];
   return [{ name: 'hide_when_inactive', selector: { boolean: {} } }];
 }
 
@@ -569,7 +569,7 @@ export function computeSourceSchema(config: CardConfig, source?: SourceType): Fo
  * its own rather than inside the source form.
  */
 export function computeHideWhenInactiveSchema(config: CardConfig, source?: SourceType): FormSchema[] {
-  return hideWhenInactiveSection(source ?? getSourceType(config));
+  return hideWhenInactiveSection(source ?? getSourceType(config), getStyle(config) === 'listy');
 }
 
 /** Auto-discovery settings, which the editor gives a section of its own. */
