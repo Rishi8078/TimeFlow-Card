@@ -3282,6 +3282,6 @@ export class TimeFlowCard extends LitElement {
 
   // Static version info
   static get version() {
-    return '4.1.0';
+    return '4.2.0';
   }
 }

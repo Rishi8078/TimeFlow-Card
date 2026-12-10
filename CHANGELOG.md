@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-10
+
 ### Added
 
 - **Voice PE and ESPHome satellite timers**: `auto_discover_voice_satellite` now also finds timers on Home Assistant's `timer_list` entities (Home Assistant 2026.12 or newer), and the list follows them live as they are added, paused, changed or finished
 - **`timer_controls`**: tap a `timer_list` timer row in a `listy` card for +5 min, -5 min, Pause / Resume and Cancel. Only the buttons the device supports are shown
 - **`countdown_style`**: draw `listy` rows as `default` (progress ring), `pill` (time in a pill) or `eventy` (big number and unit). Every style keeps the same row size ([#66](https://github.com/Rishi8078/TimeFlow-Card/issues/66))
 - **`snow`**: falling snow with spinning snowflakes that piles up along the bottom of any card style and slowly melts. Snowflake shapes from the free "Let it snow" animation on LottieFiles
+- **Polish translation**. Thanks @sinner4saints ([#70](https://github.com/Rishi8078/TimeFlow-Card/issues/70))
 
 ### Fixed
 
