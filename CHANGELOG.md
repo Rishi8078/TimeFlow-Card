@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-21
+
+### Fixed
+
+- **Countdown stuck on "Starting..."**: a card could sometimes show "Starting..." after the dashboard loaded and stay that way, most often on cards that show only days. It now always shows the countdown ([#71](https://github.com/Rishi8078/TimeFlow-Card/issues/71))
+
 ## [4.2.0] - 2026-12-10
 
 ### Added
