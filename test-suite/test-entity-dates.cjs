@@ -94,6 +94,30 @@ const DAY_OFF = {
     check('ISO dates: unaffected', Math.abs(progress - 50) < 1, `progress ${progress.toFixed(1)}`);
   }
 
+  // A render can land while a pass awaits its date. It must still see the last
+  // countdown, not zero: the card repaints only when the display changes, so a
+  // "Starting..." drawn mid-pass stayed until the day rolled over (issue #71).
+  {
+    const service = new CountdownService(templates([]), DateParser);
+    const config = { mode: 'count_down', target_date: iso(4 * DAY) };
+    await service.updateCountdown(config, null);
+    service.beginPass();
+    const pass = service.updateCountdown(config, null);
+    const midPass = service.getTimeRemaining().total;
+    await pass;
+    check('Mid-pass: the last countdown stays readable', midPass > 3 * DAY, `total ${midPass}`);
+  }
+
+  // An early return still clears the previous countdown, so a reused service
+  // (the listy rows) never hands one row another's time.
+  {
+    const service = new CountdownService(templates([]), DateParser);
+    await service.updateCountdown({ mode: 'count_down', target_date: iso(4 * DAY) }, null);
+    service.beginPass();
+    await service.updateCountdown({ mode: 'count_down' }, null);
+    check('No target: the previous countdown is cleared', service.getTimeRemaining().total === 0);
+  }
+
   check('Entity ids are recognised',
     looksLikeEntityId('input_datetime.next_day_off') && looksLikeEntityId('sensor.trip_2'));
   check('Dates and text are not',

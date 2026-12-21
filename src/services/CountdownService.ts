@@ -362,11 +362,6 @@ export class CountdownService {
   beginPass(): void {
     this._passTimerSource = null;
     this._watchedEntities.clear();
-    // updateCountdown() returns early with no target or no timer found; without
-    // this the listy card's shared entry service handed that row the previous
-    // row's time and expiry.
-    this.timeRemaining = this._buildZeroState();
-    this.expired = false;
   }
 
   /**
@@ -582,20 +577,20 @@ export class CountdownService {
         }
       }
 
-      if (!config.target_date) return this.timeRemaining;
+      if (!config.target_date) return this._clearState();
 
       const now = new Date().getTime();
       const targetDateValue = await this._resolveDate(config.target_date);
 
       if (!targetDateValue) {
-        return this.timeRemaining;
+        return this._clearState();
       }
 
       // Use the helper method for consistent date parsing
       const targetDate = this.dateParser.parseISODate(targetDateValue);
 
       if (isNaN(targetDate)) {
-        return this.timeRemaining;
+        return this._clearState();
       }
 
       if (mode === 'count_up') {
@@ -613,8 +608,21 @@ export class CountdownService {
 
       return this.timeRemaining;
     } catch (error) {
-      return this.timeRemaining;
+      return this._clearState();
     }
+  }
+
+  /**
+   * An early return clears what the last countdown left behind, so the listy
+   * card's shared entry service never hands one row the previous row's time.
+   * Done here, not in beginPass(): a reset there is visible to a render that
+   * lands mid-pass, which drew "Starting..." and, with the display signature
+   * unchanged, never repainted (issue #71).
+   */
+  private _clearState(): CountdownState {
+    this.timeRemaining = this._buildZeroState();
+    this.expired = false;
+    return this.timeRemaining;
   }
 
   /**
