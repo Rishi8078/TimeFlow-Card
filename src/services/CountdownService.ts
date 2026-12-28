@@ -250,6 +250,20 @@ export class CountdownService {
   }
 
   /**
+   * Adds calendar months to a date. When the day does not exist in the target
+   * month (31 Jan + 1 month), the last day of that month is used, not the
+   * overflow into the next one (3 Mar).
+   */
+  private _addCalendarMonths(date: Date, monthsToAdd: number): Date {
+    const result = new Date(date);
+    result.setDate(1);
+    result.setMonth(result.getMonth() + monthsToAdd);
+    const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+    result.setDate(Math.min(date.getDate(), lastDay));
+    return result;
+  }
+
+  /**
    * Calculates precise calendar months between now and target date
    * Returns the number of full calendar months and remaining milliseconds
    * @param {Date} nowDate - Current date
@@ -262,23 +276,17 @@ export class CountdownService {
       return { months: 0, remainingMs: 0 };
     }
 
-    // Count full calendar months by iterating
+    // Count full calendar months. Each step is measured from the original date,
+    // so a short month (31 Jan + 1 month = 28 Feb) cannot push the day of the
+    // month forward for the steps after it.
     let months = 0;
-    const tempDate = new Date(nowDate);
 
-    while (true) {
-      const nextMonth = new Date(tempDate);
-      nextMonth.setMonth(nextMonth.getMonth() + 1);
-      if (nextMonth <= targetDate) {
-        months++;
-        tempDate.setMonth(tempDate.getMonth() + 1);
-      } else {
-        break;
-      }
+    while (this._addCalendarMonths(nowDate, months + 1) <= targetDate) {
+      months++;
     }
 
     // Calculate remaining milliseconds after full months
-    const remainingMs = targetDate.getTime() - tempDate.getTime();
+    const remainingMs = targetDate.getTime() - this._addCalendarMonths(nowDate, months).getTime();
 
     return { months, remainingMs };
   }
