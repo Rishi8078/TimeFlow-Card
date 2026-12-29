@@ -1557,7 +1557,7 @@ export class TimeFlowCard extends LitElement {
             resolvedConfig[key] = resolved || undefined;
           })
         );
-      } else if (key !== 'timer_entity') {
+      } else if (key !== 'timer_entity' && !(key === 'expired_text' && value === '' && config.timer_entity)) {
         resolvedConfig[key] = this.templateService.resolveStaticValue(value) || undefined;
       }
     }
@@ -2438,7 +2438,7 @@ export class TimeFlowCard extends LitElement {
       stroke_width,
       icon_size,
       expired_animation = true,
-      expired_text = '',
+      expired_text,
       invert_progress = false,
       mode = 'count_down',
       width,
@@ -2490,7 +2490,9 @@ export class TimeFlowCard extends LitElement {
 
     // Compose subtitle text
     let subtitleText: string;
-    if (this._resolvedConfig.timer_entity && this.hass) {
+    if (this._resolvedConfig.timer_entity && this._expired && expired_text !== undefined) {
+      subtitleText = expired_text;
+    } else if (this._resolvedConfig.timer_entity && this.hass) {
       const timerData = TimerEntityService.getTimerData(this._resolvedConfig.timer_entity, this.hass);
       if (timerData) {
         // If expired and it's an Alexa or Google timer, show dynamic "timer complete" text (with label when available)
@@ -2590,7 +2592,7 @@ export class TimeFlowCard extends LitElement {
       text_color,
       background_color,
       expired_animation = true,
-      expired_text = '',
+      expired_text,
       mode = 'count_down',
       header_icon,
       header_icon_color,
@@ -2624,7 +2626,7 @@ export class TimeFlowCard extends LitElement {
       subtitleText = subtitle;
     } else if (this._expired) {
       // Show expired text when countdown is complete
-      subtitleText = expired_text || 'Completed';
+      subtitleText = expired_text ?? 'Completed';
     } else {
       // Format the relevant anchor date for display (e.g., "Tue, Feb 3")
       subtitleText = this._formatTargetDate();
@@ -2712,7 +2714,7 @@ export class TimeFlowCard extends LitElement {
       stroke_width = 15,
       icon_size = 100,
       expired_animation = true,
-      expired_text = '',
+      expired_text,
       invert_progress = false,
       mode = 'count_down',
       header_icon,
@@ -2738,7 +2740,7 @@ export class TimeFlowCard extends LitElement {
     if (subtitle) {
       subtitleText = subtitle;
     } else if (this._expired) {
-      subtitleText = expired_text || 'Completed';
+      subtitleText = expired_text ?? 'Completed';
     } else {
       subtitleText = this.countdownService.getSubtitle(this._resolvedConfig, this.hass, this._localize || undefined, timeFormatCompact);
     }
@@ -2881,7 +2883,7 @@ export class TimeFlowCard extends LitElement {
       background_color,
       progress_color,
       expired_animation = true,
-      expired_text = '',
+      expired_text,
       invert_progress = false,
       mode = 'count_down',
       width,
@@ -2915,7 +2917,7 @@ export class TimeFlowCard extends LitElement {
     if (subtitle) {
       statusText = subtitle;
     } else if (this._expired) {
-      statusText = expired_text || 'Completed';
+      statusText = expired_text ?? 'Completed';
     } else {
       statusText = this.countdownService.getSubtitle(this._resolvedConfig, this.hass, this._localize || undefined, timeFormatCompact);
     }
