@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Wrong month count at the end of a month**: with `show_months` on, a countdown starting on the 29th, 30th or 31st could lose a month when it crossed a shorter one. January 31 to March 31 now shows 2 months, not 1 month and 28 days. Thanks @monlex13 ([#72](https://github.com/Rishi8078/TimeFlow-Card/pull/72))
+
 ## [4.2.1] - 2026-12-21
 
 ### Fixed
