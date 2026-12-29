@@ -57,26 +57,27 @@ function _convertFromDatetimeLocal(localDate) {
 /**
  * FIXED: Calendar-based month calculation
  */
+function _addCalendarMonths(date, monthsToAdd) {
+    const result = new Date(date);
+    result.setDate(1);
+    result.setMonth(result.getMonth() + monthsToAdd);
+    const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+    result.setDate(Math.min(date.getDate(), lastDay));
+    return result;
+}
+
 function _calculateCalendarMonths(nowDate, targetDate) {
     if (targetDate <= nowDate) {
         return { months: 0, remainingMs: 0 };
     }
 
     let months = 0;
-    const tempDate = new Date(nowDate);
 
-    while (true) {
-        const nextMonth = new Date(tempDate);
-        nextMonth.setMonth(nextMonth.getMonth() + 1);
-        if (nextMonth <= targetDate) {
-            months++;
-            tempDate.setMonth(tempDate.getMonth() + 1);
-        } else {
-            break;
-        }
+    while (_addCalendarMonths(nowDate, months + 1) <= targetDate) {
+        months++;
     }
 
-    const remainingMs = targetDate.getTime() - tempDate.getTime();
+    const remainingMs = targetDate.getTime() - _addCalendarMonths(nowDate, months).getTime();
     return { months, remainingMs };
 }
 
@@ -339,6 +340,43 @@ test('Leap day (2024-02-29)', () => {
     // Feb 16 → Feb 29 = 13 days
     assert(result.days >= 12 && result.days <= 14, 
         `Expected 12-14 days, got ${result.days}`);
+});
+
+test('From 31 Jan, 31 Mar is exactly 2 months', () => {
+    const now = new Date('2026-01-31T10:00:00').getTime();
+    const target = new Date('2026-03-31T10:00:00').getTime();
+    const result = calculateCountdown_FIXED(now, target, config);
+
+    assert.strictEqual(result.months, 2, `Expected 2 months, got ${result.months}`);
+    assert.strictEqual(result.days, 0, `Expected 0 days, got ${result.days}`);
+    assert.strictEqual(result.hours, 0, `Expected 0 hours, got ${result.hours}`);
+});
+
+test('From 31 Jan, 1 Mar is 1 month and 1 day (not 0 months)', () => {
+    const now = new Date('2026-01-31T10:00:00').getTime();
+    const target = new Date('2026-03-01T10:00:00').getTime();
+    const result = calculateCountdown_FIXED(now, target, config);
+
+    assert.strictEqual(result.months, 1, `Expected 1 month, got ${result.months}`);
+    assert.strictEqual(result.days, 1, `Expected 1 day, got ${result.days}`);
+});
+
+test('From 31 Mar, 30 Apr is 1 month (30 April is a full month after 31 March)', () => {
+    const now = new Date('2026-03-31T10:00:00').getTime();
+    const target = new Date('2026-04-30T10:00:00').getTime();
+    const result = calculateCountdown_FIXED(now, target, config);
+
+    assert.strictEqual(result.months, 1, `Expected 1 month, got ${result.months}`);
+    assert.strictEqual(result.days, 0, `Expected 0 days, got ${result.days}`);
+});
+
+test('From 31 Mar, 1 May is 1 month and 1 day', () => {
+    const now = new Date('2026-03-31T10:00:00').getTime();
+    const target = new Date('2026-05-01T10:00:00').getTime();
+    const result = calculateCountdown_FIXED(now, target, config);
+
+    assert.strictEqual(result.months, 1, `Expected 1 month, got ${result.months}`);
+    assert.strictEqual(result.days, 1, `Expected 1 day, got ${result.days}`);
 });
 
 test('Expired countdown returns zeros', () => {
