@@ -4,6 +4,18 @@
  */
 export class DateParser {
   /**
+   * new Date(), except that a date without a time means midnight where the user
+   * is. JavaScript reads "2026-11-01" as midnight UTC, and in America that is
+   * still October 31.
+   * @param {string} dateString - Date string to parse
+   * @returns {Date} - Parsed date, invalid when the text is not a date
+   */
+  static toLocalDate(dateString: string): Date {
+    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateString);
+    return new Date(isDateOnly ? `${dateString}T00:00:00` : dateString);
+  }
+
+  /**
    * Main entry point for date parsing with a hybrid approach
    * @param {string} dateString - ISO date string to parse
    * @returns {number} - Unix timestamp in milliseconds
@@ -105,7 +117,7 @@ export class DateParser {
       }
     } else {
       // Fallback to regular parsing for other formats
-      return new Date(dateString).getTime();
+      return this.toLocalDate(dateString).getTime();
     }
   }
 

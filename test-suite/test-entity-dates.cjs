@@ -94,6 +94,21 @@ const DAY_OFF = {
     check('ISO dates: unaffected', Math.abs(progress - 50) < 1, `progress ${progress.toFixed(1)}`);
   }
 
+  // A date without a time is midnight where the user is, not midnight UTC:
+  // read as UTC, "2026-11-01" is still October 31 in America.
+  {
+    const originalTimezone = process.env.TZ;
+    const wrong = [];
+    for (const zone of ['America/Los_Angeles', 'America/New_York', 'Europe/Berlin', 'Australia/Sydney']) {
+      process.env.TZ = zone;
+      const parsed = new Date(DateParser.parseISODate('2026-11-01'));
+      if (parsed.getTime() !== new Date(2026, 10, 1).getTime()) wrong.push(`${zone}: ${parsed.toString().slice(0, 21)}`);
+    }
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+    check('Date only: starts at local midnight', wrong.length === 0, wrong.join(', '));
+  }
+
   // A render can land while a pass awaits its date. It must still see the last
   // countdown, not zero: the card repaints only when the display changes, so a
   // "Starting..." drawn mid-pass stayed until the day rolled over (issue #71).
