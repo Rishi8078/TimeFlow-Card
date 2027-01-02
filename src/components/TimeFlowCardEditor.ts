@@ -7,6 +7,7 @@ import '../editor/ha-form-tf-countdowns';
 import { STYLE_OPTIONS, computeExpiredSchema, computePanelsSchema, computeSourceSchema, computeHideWhenInactiveSchema, computeNameInCountdownSchema, computeTextSchema, computeCountdownsSchema, computeDiscoverySchema, computeUnitsSchema, styleSchema } from '../editor/schema';
 import { SourceType, applySource, availableSources, getCapabilities, getSourceType, getStyle, resolveSource, usesDateFields } from '../editor/capabilities';
 import { computeLabel, computeHelper } from '../editor/labels';
+import { DateParser } from '../utils/DateParser';
 
 /**
  * Keys the editor renders itself, with a picker/template toggle: the three
@@ -342,7 +343,7 @@ export class TimeFlowCardEditor extends LitElement {
         // it. Seconds are carried through - ha-time-input runs with
         // enable-second, and rounding 23:59:59 down to 23:59:00 every time the
         // editor opened would quietly move people's deadlines.
-        const date = new Date(isoDate);
+        const date = DateParser.toLocalDate(isoDate);
         if (isNaN(date.getTime())) return undefined;
 
         const pad = (n: number) => String(n).padStart(2, '0');

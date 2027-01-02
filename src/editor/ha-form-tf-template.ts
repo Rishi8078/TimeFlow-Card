@@ -1,5 +1,6 @@
 import { LitElement, html, css, CSSResult, TemplateResult, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { DateParser } from '../utils/DateParser';
 
 /**
  * A form field with a picker/template toggle, usable anywhere in an ha-form
@@ -35,7 +36,7 @@ export interface TemplateFieldSchema {
  */
 export function toDateTimeSelector(iso: string): string | undefined {
   if (!iso || iso.includes('{{') || iso.includes('{%')) return undefined;
-  const date = new Date(iso);
+  const date = DateParser.toLocalDate(iso);
   if (isNaN(date.getTime())) return undefined;
 
   const pad = (n: number) => String(n).padStart(2, '0');

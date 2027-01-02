@@ -3085,7 +3085,7 @@ export class TimeFlowCard extends LitElement {
     if (!targetDate) return '';
 
     try {
-      const date = new Date(targetDate);
+      const date = DateParser.toLocalDate(targetDate);
       if (isNaN(date.getTime())) return '';
 
       // Get user's locale from Home Assistant or browser
