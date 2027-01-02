@@ -1087,6 +1087,23 @@ async function testDelayedTemplateSubscriptionPassesAreSerialized() {
   card.disconnectedCallback();
 }
 
+async function testEmptyExpiredTimerText() {
+  const timer = 'timer.boost';
+  const { card, hass } = await mountCard({
+    type: 'custom:timeflow-card', timer_entity: timer, expired_text: '',
+  });
+  const attributes = { duration: '00:10:00', remaining: '00:05:00' };
+  card.hass = nextHass(hass, timer, { state: 'active', attributes });
+  await flush();
+  card.hass = nextHass(card.hass, timer, { state: 'idle', attributes });
+  await flush();
+  const output = card.render();
+  const slot = output.strings.findIndex((part) => part.includes('class="subtitle"'));
+  check('An explicitly empty expired_text suppresses the timer-ready subtitle',
+    slot >= 0 && output.values[slot] === '', JSON.stringify(output.values[slot]));
+  card.disconnectedCallback();
+}
+
 // ---------------------------------------------------------------- main
 (async () => {
   console.log('\nUpdate-loop harness\n' + '='.repeat(62));
@@ -1120,6 +1137,7 @@ async function testDelayedTemplateSubscriptionPassesAreSerialized() {
   await testPassesDoNotOverlap();
   await testPinnedRowsSetTheWakeDeadline();
   await testEventRowsStayActiveUntilTheirEnd();
+  await testEmptyExpiredTimerText();
 
   console.log('\nBaseline (60s of virtual time, one card)\n' + '-'.repeat(62));
   await baseline('days-only target_date', { ...DAYS_ONLY_CONFIG }, { entities: 1500 });
